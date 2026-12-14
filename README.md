@@ -119,9 +119,33 @@ cmake -S . -B build -DAGENTFORGE_WITH_HYDRAFORGE=OFF
 
 Apache 2.0 — 与 HydraForge 一致。
 
+## 治理形态（轻量，单人开发）
+
+本仓**不引入** HydraForge 的 rdd-workflow（openspec + `.rddf` + 提案台账 + 守卫链）——
+那套是为「多模块引擎 + 大量历史」设计的，单仓单产品照搬会 ~90% 空转。沿用项目已确立的单人范式：
+
+| 事项 | 落点 |
+|------|------|
+| 架构决策 | [`docs/ADR-AF-001-design.md`](docs/ADR-AF-001-design.md) 的决策段（编号 1–9）+ 决策日志 |
+| 重大变更的审查入口 | **GitHub Issue**（单一入口）+ issue 内嵌 Self-Review Checklist |
+| 决策文件编号 | `docs/ADR-AF-XXX-<slug>.md`（编号连续） |
+| 计数类状态 | 不在文档里维护 —— 权威值以 `ctest -N` / `git log` 实测为准 |
+
+## 与 HydraForge 的关系
+
+- **独立仓**，只**消费** HydraForge SDK/PDK 安装包（不 fork、不 vendored 源码）
+- 接入方式：`find_package(hydraforge REQUIRED)` → `hydraforge::runtime`
+  （SDK 内部 `find_dependency(hydraforge_pdk 0.1)` ⇒ **两家装在同一个 prefix** 时，
+  下游只需一个 `CMAKE_PREFIX_PATH`）
+- Pi 机制对齐的权威在 HydraForge 侧
+  （`docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §三.2）；
+  本仓承接其中 **product 层 4 条**（#79 键位面 · #80 主题/终端 · #81 扩展 UI + #52 的 UI 面）
+  ⇒ **当前不立项**（工程验证定位；触发条件 = 升级为正式产品 ⇒ 合并成一个提案）
+
 ## 关联
 
 - HydraForge monorepo: https://github.com/chisuhua/HydraForge
 - HydraForge PDK standalone: https://github.com/chisuhua/hydraforge-pdk
 - 设计蓝图: https://github.com/chisuhua/HydraForge/blob/main/docs/proposals/implementation/agentforge-mvp-blueprint.md
-- U4 计划: `HydraForge/docs/superpowers/plans/2026-09-03-u4-agentforge-second-domain-agent.md`
+- 本仓架构决策: [`docs/ADR-AF-001-design.md`](docs/ADR-AF-001-design.md)
+- 本仓运行时契约与入口索引: [`AGENTS.md`](AGENTS.md)

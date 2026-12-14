@@ -42,6 +42,12 @@ Testing/Temporary/
 # AgentForge session cache (user-local, never committed)
 .agentforge/
 
+# 本地工具配置（**机器特定**：含绝对路径的 python venv 与 cwd）⇒ 不进仓库
+# ⚠️ 这几个是 opencode / code-review-graph 的本地 MCP 配置，`.omo/` 是其会话缓存。
+.mcp.json
+.opencode.json
+.omo/
+
 # vendor/ is committed (git subtree'd or cp -r'd); exclude vendor build outputs only
 vendor/*/build/
 # Added by code-review-graph

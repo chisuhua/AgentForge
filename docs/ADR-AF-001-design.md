@@ -140,6 +140,46 @@ Oracle session `ses_f988ee9adffe86hvD0UBTb3I6h` 用 commit 频率数据证伪"�
 **`AGENTFORGE_WITH_HYDRAFORGE=OFF`**：保留「仅 mock、不装 SDK」的骨架模式（那句 11 个
 hermetic 用例仍可跑）。
 
+### 决策 9: 治理形态 = 轻量单人范式，不引入 rdd-workflow（2026-12-15 新增）
+
+| 选项 | 接受/拒绝 | 理由 |
+|------|:---------:|------|
+| **沿用项目已确立的单人范式**（GitHub Issue 作单一审查入口 + 本 ADR 决策日志 + `docs/ADR-AF-XXX-*.md` 编号约定） | ✅ 接受 | 单仓单产品；HydraForge 那套（openspec + `.rddf` + 提案台账 + 9 个治理守卫 + 形态守卫 + ratchet）的重量是为「多模块引擎 + 大量历史」设计的，照搬会 **~90% 空转** |
+| 引入 HydraForge 的 rdd-workflow（openspec + `.rddf` + 提案台账） | ❌ | 同上；且单仓引入「提案 → change → 归档」三段式，对一个 540 行规模的产品是纯开销 |
+| 纯 ADR（无 issue、无决策文件） | ❌ | 重大变更需要**单一审查入口**（Self-Review Checklist + 24h Cooling-Off），这是项目已确立的模式 |
+
+**落点表**：
+
+| 事项 | 落点 |
+|------|------|
+| 架构决策 | 本文件「决策」段（编号连续）+ 末尾决策日志表 |
+| 重大变更的审查入口 | **GitHub Issue**（单一入口）+ issue 内嵌 Self-Review Checklist |
+| 决策文件编号 | `docs/ADR-AF-XXX-<slug>.md`（编号连续，不复用不重排） |
+| 发布记录 | commit message + 本文件决策日志（**不在 `AGENTS.md` 堆流水账**） |
+| 计数类状态（ctest 数等） | **不在 `AGENTS.md` 维护** —— 权威值以 `ctest -N` / `git log` 实测为准 |
+
+**边界（2026-12-15 复核）**：本仓**不引入** openspec / `.rddf` 目录体系。
+若将来本仓需要「多模块 + 多人 + 大量历史」，再重新评估（届时走 HydraForge 的同款机制，不自造）。
+
+### 附: Pi 对齐的 product 层条目 —— **当前不立项**（2026-12-15）
+
+HydraForge 侧 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §四.1a B 已把 K 组
+（#72–#81）按「是否依赖具体交互形态」分层，本仓承接其中 **product 层 3 条 + #52 的 UI 面**：
+
+| # | 条目 | 规模（HydraForge 侧 2026-12-08 估） |
+|---|---|---|
+| **#79** | 键位面（30 个 action） | 大 —— 依赖组件模型改造 |
+| **#80** | 主题 / 终端显示（truecolor · OSC 8 hyperlink · inline image · OSC 9;4 进度 · OSC 52 剪贴板 · fullscreen TUI） | 大 —— 同上 |
+| **#81** | 扩展 UI / RPC 扩展 UI（`ctx.ui` 9 请求 + 4 类 renderer + `registerShortcut` / `registerFlag`） | 大 —— 同上（= #52 的 UI 面） |
+
+**裁决（2026-12-15，作者）**：**当前不立项**。理由：三条**都**依赖「组件模型」级改造
+（当前是行编辑界面）⇒ 是**交互面重写项目**而非零散任务；而本仓定位是**工程验证**
+（证明 PDK/SDK 能驱动真实应用），该目标已被 `tests/test_hydraforge_consumption.cpp` 覆盖
+（`runtime_ready()` + `has_tool("af_probe")` 证明 PDK 制品真的进了运行时）。
+
+**触发条件**：本仓定位由「工程验证」升级为「正式产品」⇒ 届时**合并成一个提案**
+（组件模型 + 键位 + 主题 + 扩展 UI），**不是 3 个**。
+
 ---
 
 ## 详细蓝图
@@ -165,6 +205,8 @@ hermetic 用例仍可跑）。
 | **2026-12-14** | **决策 2 失效**：`DEFINE_AGENT` 在 HydraForge HEAD 已 `[[deprecated]]` ⇒ 改由 `ChatSession`（harness turn loop）提供循环能力 | `agent_macros.h:145-148` / ADR-0089 v1.4 / ADR-0090 |
 | **2026-12-14** | **决策 3 修订**：`create("openai")` 无此重载 ⇒ 改 `create(LLMConfig)` | `llm_provider_factory.h:28,30` |
 | **2026-12-14** | **决策 8 新增**：接入方式 `FetchContent` → `find_package(hydraforge)`；标准提到 C++23 | HydraForge 侧 SDK 包落地（实测 consumer 通过）；原 pin 落后 3.5 个月 |
+| **2026-12-15** | **决策 9 新增**：治理形态 = 轻量单人范式（GitHub Issue 单一审查入口 + 本文件决策日志 + `docs/ADR-AF-XXX-*.md` 编号约定），**不引入** rdd-workflow | 单仓单产品；HydraForge 那套治理的重量是为多模块引擎设计的，照搬 ~90% 空转 |
+| **2026-12-15** | Pi 对齐 **product 层 4 条**（#79/#80/#81 + #52 UI 面）**当前不立项**；触发条件 = 本仓定位升级为「正式产品」 | 三条都依赖组件模型级改造 ⇒ 交互面重写量级；工程验证定位已被真消费守卫覆盖 |
 
 ---
 
