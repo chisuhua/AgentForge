@@ -1,50 +1,64 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.24)
 project(agentforge
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "TUI programming assistant built on HydraForge PDK"
     LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+# --- C++ 标准 ---------------------------------------------------------------
+# 必须是 C++23：HydraForge 的公共头（agenticdsl/contract/*、agenticdsl/pdk/*）
+# 以 C++23 编译，C++20 下消费会出现标准库类型/特性缺失。
+# （2026-12-14 修订：原为 C++20 —— 那时 AgentForge 尚未 include 任何 HydraForge 头。）
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Threads: needed by HydraForgeClient (Day 2+), but also referenced by target_link_libraries below
-# so we resolve it here for Day 1 forward-compat.
 find_package(Threads REQUIRED)
 
 # ---------------------------------------------------------------------------
-# HydraForge Runtime (fetched at configure time)
+# HydraForge SDK（D1）
 # ---------------------------------------------------------------------------
-# Day 1.1: gated behind AGENTFORGE_FETCH_HYDRAFORGE=ON (default OFF) so the
-# skeleton can compile without the long FetchContent clone. Day 2+ flips this
-# on once vendored deps + HydraForgeClient wiring is in place.
-option(AGENTFORGE_FETCH_HYDRAFORGE "Fetch and link HydraForge Runtime + PDK (Day 2+)" OFF)
+# 消费方式 = `find_package(hydraforge REQUIRED)` ⇒ `hydraforge::runtime`
+# （HydraForge 侧 `AGENTICDSL_INSTALL_SDK=ON` 产出；其 Config 内部再
+#  `find_dependency(hydraforge_pdk 0.1)` ⇒ 契约头 + 宏一并可用）。
+#
+# 2026-12-14 取代了原来的 `FetchContent(HydraForge, GIT_TAG f106c97)`：
+# 那个 pin 停在 2026-09-03 ⇒ 落后上游 3.5 个月，等于**没有** pi 对齐成果。
+# 现在改为「装 SDK + find_package」，版本漂移由 CMAKE_PREFIX_PATH 指向的 SDK 决定。
+#
+# `AGENTFORGE_WITH_HYDRAFORGE=OFF` 保留给「仅骨架 + mock」场景（不装 SDK 也能构建
+# 那 11 个 hermetic 测试）；默认 ON = 真实消费者。
+option(AGENTFORGE_WITH_HYDRAFORGE
+       "Link the real HydraForge SDK via find_package(hydraforge)" ON)
 
-if(AGENTFORGE_FETCH_HYDRAFORGE)
-    include(FetchContent)
-
-    # U4 (2026-09-03): pin to specific commit per Oracle session
-    # `ses_f988ee9adffe86hvD0UBTb3I6h` recommendation + plan §0.4/§0.5.
-    # Do NOT use `GIT_TAG main` (causes FetchContent drift per commit `dc33384`).
-    # Bump procedure: edit SHA → `cmake -B build_with_hf -DAGENTFORGE_FETCH_HYDRAFORGE=ON` → ctest.
-    # Rollback rule: if upstream breaks AgentForge, revert to last green SHA.
-    FetchContent_Declare(
-        HydraForge
-        GIT_REPOSITORY https://github.com/chisuhua/HydraForge.git
-        GIT_TAG        f106c97  # 2026-09-03 baseline: docs(active-status): close master plan drift tracking
-        GIT_SHALLOW    TRUE
-    )
-
-    FetchContent_MakeAvailable(HydraForge)
+if(AGENTFORGE_WITH_HYDRAFORGE)
+    find_package(hydraforge REQUIRED)
+    message(STATUS "AgentForge: HydraForge SDK ${hydraforge_VERSION} -> hydraforge::runtime")
+else()
+    message(STATUS "AgentForge: skeleton mode (AGENTFORGE_WITH_HYDRAFORGE=OFF) — mock only")
 endif()
 
 # ---------------------------------------------------------------------------
-# AgentForge library (U4 refactor 2026-09-03)
+# FTXUI（vendored）
 # ---------------------------------------------------------------------------
-# Sprint 24 Day 1-2: single executable. U4 baseline requires the core client
-# to be linkable from both the agentforge binary AND the test executable.
-# CMake disallows linking executables into other targets, so we extract
-# the core into a STATIC library and link both consumers against it.
+# ⚠️ 2026-12-14 修订：原实现只 `target_include_directories(vendor/ftxui/include)`
+# 并注释写「FTXUI is header-only」—— **该前提是错的**：FTXUI 6.1.9 有 src/
+# （119 个 .cpp）。只加 include 路径拿到的是**声明**，链接期必然 undefined reference。
+# ⇒ 改为 add_subdirectory 并用它的正式 target（screen / dom / component）。
+set(FTXUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(FTXUI_BUILD_DOCS     OFF CACHE BOOL "" FORCE)
+set(FTXUI_BUILD_TESTS    OFF CACHE BOOL "" FORCE)
+set(FTXUI_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)   # 别污染 SDK / 系统 install 树
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/ftxui/CMakeLists.txt")
+    add_subdirectory(vendor/ftxui EXCLUDE_FROM_ALL)
+    set(AGENTFORGE_HAVE_FTXUI ON)
+else()
+    set(AGENTFORGE_HAVE_FTXUI OFF)
+    message(WARNING "AgentForge: vendor/ftxui 缺失 ⇒ TUI 目标不可用（仅核心库可构建）")
+endif()
+
+# ---------------------------------------------------------------------------
+# Core 库（client + agents）
+# ---------------------------------------------------------------------------
 add_library(agentforge_core STATIC
     src/hydraforge_client.cpp
     src/agents/coding_assistant.cpp
@@ -56,61 +70,37 @@ target_include_directories(agentforge_core
         ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-target_link_libraries(agentforge_core PUBLIC
-    Threads::Threads
-)
+target_link_libraries(agentforge_core PUBLIC Threads::Threads)
 
-# ---------------------------------------------------------------------------
-# AgentForge binary (Day 1 hello world — full TUI in Day 3+)
-# ---------------------------------------------------------------------------
-add_executable(agentforge
-    src/main.cpp
-)
-
-target_link_libraries(agentforge PRIVATE
-    agentforge_core
-)
-
-# Public include directory for AgentForge headers (e.g. hydraforge_client.h).
-# Sprint 24 Day 2+: clients can `#include "agentforge/..."`.
-target_include_directories(agentforge
-    PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
-
-# FTXUI v6.1.9 vendored at vendor/ftxui/ (Day 2 tarball vendor).
-# FTXUI is header-only; we add its include path so Day 3+ TUI code can
-# `#include <ftxui/...>` without find_package ceremony.
-# Note: vendor/ftxui also has its own CMakeLists.txt (for building its
-# examples/tests); we do NOT add_subdirectory it — header-only usage only.
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/vendor/ftxui/include)
-    target_include_directories(agentforge
-        PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}/vendor/ftxui/include
-    )
-endif()
-
-# Sprint 24 Day 1 target_link_libraries is intentionally minimal.
-# Day 3+ will add: agenticdsl::engine (DSLEngine), hydraforge::pdk (PDK macros),
-#                   ftxui::ftxui (TUI), nlohmann_json::nlohmann_json (JSON).
-# Note (U4 2026-09-03): `Threads::Threads` propagated via `agentforge_core`
-# PUBLIC link, so no need to repeat here.
-
-if(AGENTFORGE_FETCH_HYDRAFORGE)
-    # Day 2+: target_link_libraries(agentforge PRIVATE agenticdsl::engine hydraforge::pdk ...)
-    message(STATUS "AgentForge: HydraForge Runtime + PDK enabled")
-else()
-    message(STATUS "AgentForge: skeleton build (Day 1). Set -DAGENTFORGE_FETCH_HYDRAFORGE=ON for Day 2+.")
+if(AGENTFORGE_WITH_HYDRAFORGE)
+    # PUBLIC：下游（binary / tests）同样需要 HydraForge 头与归档
+    target_link_libraries(agentforge_core PUBLIC hydraforge::runtime)
+    target_compile_definitions(agentforge_core PUBLIC AGENTFORGE_WITH_HYDRAFORGE=1)
 endif()
 
 # ---------------------------------------------------------------------------
-# Tests (Sprint 25+ U4 baseline) — Task 2.1
+# Binary
 # ---------------------------------------------------------------------------
-# U4 baseline: enable with -DAGENTFORGE_BUILD_TESTS=ON. Tests intentionally
-# use ONLY HydraForgeClient's public surface (no DSLEngine, no PDK macros)
-# so they can run in skeleton build mode before HydraForge Runtime is wired.
-# Catch2 v3.5+ fetched via FetchContent (no system Catch2 dependency).
-option(AGENTFORGE_BUILD_TESTS "Build AgentForge tests (U4 baseline)" OFF)
+add_executable(agentforge src/main.cpp)
+
+target_link_libraries(agentforge PRIVATE agentforge_core)
+
+# 版本号注入（main.cpp 的启动横幅用）
+target_compile_definitions(agentforge PRIVATE AGENTFORGE_VERSION="${PROJECT_VERSION}")
+
+if(AGENTFORGE_HAVE_FTXUI)
+    target_link_libraries(agentforge PRIVATE screen dom component)
+endif()
+
+target_compile_options(agentforge PRIVATE -Wall -Wextra -Wpedantic)
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+# 前三个是 hermetic（不碰 HydraForge）。`test_hydraforge_consumption` 是
+# **第一次真消费**的守卫：构造真实 ChatSession + 注册真实工具，只在
+# AGENTFORGE_WITH_HYDRAFORGE=ON 时注册。
+option(AGENTFORGE_BUILD_TESTS "Build AgentForge tests" OFF)
 
 if(AGENTFORGE_BUILD_TESTS)
     include(FetchContent)
@@ -123,11 +113,16 @@ if(AGENTFORGE_BUILD_TESTS)
     )
     FetchContent_MakeAvailable(Catch2)
 
-    add_executable(agentforge_tests
+    set(AGENTFORGE_TEST_SOURCES
         tests/test_coding_assistant.cpp
         tests/test_doc_writer.cpp
         tests/test_two_agents.cpp
     )
+    if(AGENTFORGE_WITH_HYDRAFORGE)
+        list(APPEND AGENTFORGE_TEST_SOURCES tests/test_hydraforge_consumption.cpp)
+    endif()
+
+    add_executable(agentforge_tests ${AGENTFORGE_TEST_SOURCES})
 
     target_link_libraries(agentforge_tests
         PRIVATE
@@ -135,22 +130,13 @@ if(AGENTFORGE_BUILD_TESTS)
             Catch2::Catch2WithMain
     )
 
-    target_compile_options(agentforge_tests PRIVATE
-        -Wall -Wextra -Wpedantic
-    )
+    target_compile_options(agentforge_tests PRIVATE -Wall -Wextra -Wpedantic)
 
     enable_testing()
     add_test(NAME agentforge_tests COMMAND agentforge_tests)
 endif()
 
 # ---------------------------------------------------------------------------
-# Warnings (project style: -Wall -Wextra -Wpedantic, no -Werror for MVP)
-# ---------------------------------------------------------------------------
-target_compile_options(agentforge PRIVATE
-    -Wall -Wextra -Wpedantic
-)
-
-# ---------------------------------------------------------------------------
-# Install (placeholder — Sprint 25+)
+# Install（Sprint 25+，暂未启用）
 # ---------------------------------------------------------------------------
 # install(TARGETS agentforge RUNTIME DESTINATION bin)

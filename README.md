@@ -30,17 +30,27 @@ AgentForge 是 HydraForge 的下游项目 — 基于 HydraForge Plugin Developme
 
 HydraForge PDK + IInteractionBus + DECLARE_TOOL 已 ship 完 15 个 PDK 测试 + 51/51 ctest 通过，但**没有真实下游消费者**验证 PDK 是否能驱动 TUI 应用。AgentForge 是第一个真实 PDK 消费者，反向验证 HydraForge 设计正确性。
 
+> ✅ **2026-12-14 起这句话变成事实而非意图**：`initialize()` 现在真的构造
+> `DSLEngine → InMemoryBus → ToolRegistry → ChatSession`，并把 PDK 宏声明的工具
+> 注册进真实 `IToolRegistry`（守卫 `tests/test_hydraforge_consumption.cpp`）。
+
 U4 (2026-09-03) 解锁 Phase 7a 启动条件 C1：AgentForge 拥有 **≥2 个可独立运行**的领域 agent。
 
-## 当前状态 (2026-09-03)
+## 当前状态 (2026-12-14)
 
 - ✅ `chisuhua/AgentForge` repo created (public)
 - ✅ 蓝图设计固化: HydraForge `docs/proposals/implementation/agentforge-mvp-blueprint.md` (295 行)
 - ✅ ADR-AF-001 §决策 1-7（新增 §决策 6 双 Agent 路由 + §决策 7 dual-repo 确认）
 - ✅ Sprint 24 Day 1-2 skeleton（CMake 骨架 + FTXUI vendor + hello world）
 - ✅ **Sprint 25+ U4: dual-domain agent baseline** — `coding_assistant` + `doc_writer` 共存
-- ✅ MockLLM 驱动的双 Agent 集成测试通过（**11 test cases / 34 assertions**）
-- 🟡 Day 3+ TUI/真实 LLM 集成仍 deferred（per `docs/ADR-AF-001-design.md` Known Limitations）
+- ✅ MockLLM 驱动的双 Agent 集成测试通过（**13 test cases / 45 assertions**）
+- ✅ **2026-12-14 Phase 5: 第一次真实消费** —— 通过 `find_package(hydraforge)` 链接
+  HydraForge SDK；`initialize()` 真的构造 `DSLEngine → InMemoryBus → ToolRegistry →
+  ChatSession`，并把 PDK `DECLARE_TOOL` 声明的工具注册进**真实的** `IToolRegistry`
+  （守卫 `tests/test_hydraforge_consumption.cpp`）。⇒ HydraForge README 那句
+  「PDK 已 ship 但没有真实下游消费者」**自此不再成立**。
+- 🟡 TUI 与真实 LLM 调用仍 deferred（`vendor/ftxui` 现在已是**可链接的库**，
+  `screen`/`dom`/`component` 可用；入口仍是纯文本）
 
 ## 架构决策摘要
 
@@ -48,31 +58,49 @@ U4 (2026-09-03) 解锁 Phase 7a 启动条件 C1：AgentForge 拥有 **≥2 个�
 
 | 维度 | 决策 |
 |------|------|
-| TUI 库 | FTXUI v6 vendor (`vendor/ftxui/`) |
-| Agent Loop | React (`DEFINE_AGENT`, 沿用 HydraForge `pdk/g1_coding_assistant/` 范式) |
-| LLM 接入 | `LLMProviderFactory::create("openai")` + C16 Decorator 链 |
-| 工具注册 | DECLARE_TOOL + `register_tool_function` 混用 |
+| TUI 库 | FTXUI v6 vendor，**`add_subdirectory` + 链接 `screen`/`dom`/`component`**（非 header-only，2026-12-14 订正） |
+| Agent Loop | **`hydraforge::pdk::ChatSession`（harness turn loop）** —— 原定的 `DEFINE_AGENT` 已在 HydraForge 侧 `[[deprecated]]`（2026-12-14 订正） |
+| LLM 接入 | `LLMProviderFactory::create(LLMConfig)` + C16 Decorator 链（`create("openai")` 无此重载） |
+| 工具注册 | DECLARE_TOOL + `register_tool_function_json` 混用 |
 | 审批流 | ApprovalHandler stdin transport |
 | **双 Agent 路由** | **Client 内部 `std::unordered_map<std::string, std::unique_ptr<IAgent>>`** |
-| **Repo 关系** | **dual-repo + FetchContent pinned commit**（Oracle 复审确认） |
+| **HydraForge 接入** | **`find_package(hydraforge)` → `hydraforge::runtime`**（2026-12-14 取代 FetchContent pinned commit） |
+| **Repo 关系** | **dual-repo**（形态不变；接入方式见上一行） |
 
 ## 快速开始
 
 ```bash
-# Skeleton build (无 HydraForge 依赖)
-cmake -B build -S . && cmake --build build
-./build/agentforge    # 输出 "AgentForge MVP — Sprint 24 Day 2"
+# 前置：先安装 HydraForge SDK + PDK（两处 install 前缀下面用同一个）
+#   HydraForge:  cmake -S . -B build -DAGENTICDSL_INSTALL_SDK=ON \
+#                       -DCMAKE_INSTALL_PREFIX=<hf-prefix> && cmake --build build && cmake --install build
+#   hydraforge-pdk: 见该仓 README（CMakeLists 由 HydraForge 的 scripts/sync-pdk.sh 生成）
+# 本仓是真实消费者：默认 AGENTFORGE_WITH_HYDRAFORGE=ON ⇒ find_package(hydraforge REQUIRED)
 
-# Build + test (U4 baseline)
-cmake -B build/tests -S . -DAGENTFORGE_BUILD_TESTS=ON
+cmake -S . -B build \
+      -DCMAKE_PREFIX_PATH="<hf-prefix>;<pdk-prefix>"
+cmake --build build -j"$(nproc)"
+./build/agentforge
+# 预期输出包含：
+#   HydraForge runtime: assembled (ChatSession)
+#   probe tool registered: yes
+
+# 测试
+cmake -S . -B build/tests -DAGENTFORGE_BUILD_TESTS=ON \
+      -DCMAKE_PREFIX_PATH="<hf-prefix>;<pdk-prefix>"
 cmake --build build/tests --target agentforge_tests -j"$(nproc)"
 ctest --test-dir build/tests --output-on-failure
-# 预期: 1/1 test, 11/11 cases pass
+# 预期: 1/1 test, 13/13 cases pass
 
-# 真实 LLM 接入 (Sprint 25 Day 3+)
-export OPENAI_API_KEY=sk-...
-./build/agentforge
+# 仅骨架 / 不装 SDK（保留 mock 路径）
+cmake -S . -B build -DAGENTFORGE_WITH_HYDRAFORGE=OFF
 ```
+
+## 标准化要求
+
+- **C++23**（HydraForge 公共头以 C++23 编译）
+- **CMake >= 3.24**（SDK Config 用 `$<LINK_GROUP:RESCAN,...>` 解决静态库链接顺序）
+- 不要自行 `#define` / `#undef` **`CPPHTTPLIB_OPENSSL_SUPPORT`** —— 由 SDK 的
+  `INTERFACE_COMPILE_DEFINITIONS` 提供，篡改会造成 ODR 违例（见 ADR-AF-001 决策 8）
 
 ## 演进路径
 

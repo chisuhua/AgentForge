@@ -29,7 +29,9 @@ public:
 
     // Initialize: register the baseline set of domain agents.
     // Returns true on success, false on configuration failure.
-    // U4 baseline: registers `coding_assistant` only. U4 core adds `doc_writer`.
+    // 2026-12-14 (Phase 5): 当以 `find_package(hydraforge)` 构建时，本方法**同时**
+    // 构造真实的 DSLEngine + InMemoryBus + ToolRegistry + ChatSession
+    // （即"第一次真消费"）；否则只注册 mock agent。
     bool initialize();
 
     // Session lifecycle (Day 2 stub semantics; U4 baseline keeps compatibility).
@@ -41,6 +43,15 @@ public:
     bool has_agent(const std::string& agent_id) const;
     size_t agent_count() const;
     std::vector<std::string> list_agents() const;
+
+    // 真实消费的可观测面（2026-12-14）。未链 HydraForge SDK 时恒为 false / 0。
+    //
+    // `runtime_ready()`: 是否已构造出真实的 `hydraforge::pdk::ChatSession`。
+    // `has_tool(name)`:   该工具是否已注册进**真实的** `IToolRegistry`
+    //                     （用来证明 PDK 的 `DECLARE_TOOL` 制品真的落到了运行时，
+    //                      而不是只存在于头文件里）。
+    bool runtime_ready() const;
+    bool has_tool(const std::string& name) const;
 
     // Agent execution. Returns a JSON string with top-level `success` bool.
     // Returns an error JSON if the agent is unknown or the client is not

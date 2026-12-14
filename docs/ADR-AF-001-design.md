@@ -2,6 +2,12 @@
 
 > **状态**: 🟡 **DRAFT** (Sprint 24 Day 1 — 骨架固化, 实施中)
 > **创建日期**: 2026-07-15
+> **最近修订**: **2026-12-14** —— 决策 1/3 修订（前提证伪 / API 形态失效）、决策 2 **失效**、
+> 决策 8 新增（接入方式 `FetchContent` → `find_package(hydraforge)`）。修订细节见各决策下的
+> 「⚠️ 2026-12-14 修订」块与文末决策日志。
+> **为何仍是 DRAFT**：架构决策已被**可运行的消费路径**验证（真 `ChatSession` + PDK 工具
+> 注册进真实 `IToolRegistry`），但 TUI 与真实 LLM 调用尚未落地 ⇒ 尚不足以按
+> §状态更新规则 升级为 Accepted。
 > **关联设计**: HydraForge `docs/proposals/implementation/agentforge-mvp-blueprint.md`
 > **关联 ADR**: HydraForge [ADR-0019 IInteractionBus + TUI Chat MVP](../HydraForge/blob/main/docs/adr/adr-0019-iinteraction-bus-mvp.md) / [ADR-0021 PDK Design](../HydraForge/blob/main/docs/adr/adr-0021-pdk-design.md) / [ADR-0020 Thread Model](../HydraForge/blob/main/docs/adr/adr-0020-thread-model-isolation.md) / [ADR-0031 Execution Policy](../HydraForge/blob/main/docs/adr/adr-0031-execution-policy.md) / [ADR-0043 PDK Tool Naming](../HydraForge/blob/main/docs/adr/adr-0043-pdk-tool-naming-convention.md)
 
@@ -19,6 +25,13 @@
 
 **演进路径**: Sprint 27 升级多 Panel 时 FTXUI Renderer 抽象让 panel 添加是 copy-paste + 事件分发 2 行变更；未来 web TUI 替换为 `httplib::Server` 即可。
 
+> **⚠️ 2026-12-14 修订（前提证伪，决策本身不变）**：上表 ✅ 行的「**header-only**」是**错的** ——
+> FTXUI 6.1.9 带 `src/`（119 个 `.cpp`）。只 `target_include_directories(vendor/ftxui/include)`
+> 拿到的是**声明**，链接期必然 undefined reference ⇒ 该用法从未可用过。
+> **改法**：`add_subdirectory(vendor/ftxui EXCLUDE_FROM_ALL)` + `FTXUI_BUILD_{EXAMPLES,DOCS,TESTS}=OFF`
+> + `FTXUI_ENABLE_INSTALL=OFF` + 链接其正式 target（`screen` / `dom` / `component`）。
+> **决策结论不变**（仍选 FTXUI v6 vendor），变的是「怎么用它」。
+
 ### 决策 2: Agent Loop = React (`DEFINE_AGENT`)
 
 | 选项 | 接受/拒绝 | 理由 |
@@ -29,6 +42,14 @@
 
 **演进路径**: Sprint 25 升级 `PlanExecute` 仅替换 `AgentLoopType` 模板参数 + 添加规划 prompt 模板；Sprint 28+ 多 agent 协作时加 `ForkJoin`。
 
+> **❌ 2026-12-14 修订（方向反转 —— 本决策失效）**：HydraForge 已把 `DEFINE_AGENT`
+> 标为 `[[deprecated]]`（`include/agenticdsl/pdk/agent_macros.h:145-148`，ADR-0089 v1.4 /
+> 2026-10-10），废弃理由写明：**改用 `lib/loop/<loop_type>.agent.md`（单趟 DSL）或
+> harness turn loop（ADR-0090）**。
+> ⇒ 本决策「Agent Loop = `DEFINE_AGENT(React)`」**不再是可行路径**；AgentForge 的
+> 循环能力改由 `hydraforge::pdk::ChatSession`（内部即 harness turn loop）提供。
+> 见本文件 **决策 8**。
+
 ### 决策 3: LLM 接入 = `LLMProviderFactory` + C16 Decorator 链
 
 | 选项 | 接受/拒绝 | 理由 |
@@ -38,6 +59,14 @@
 | llama.cpp 本地推理 | ❌ (MVP) | 需要 `pdk/llama_engine/` 12 工具全部实现（当前 🟡 stub） |
 
 **演进路径**: Sprint 27 加 `ModelRouter` 装饰器实现多策略路由；Sprint 28+ 加 Claude / Gemini provider 仅 1 个新 ILLMProvider 子类。
+
+> **⚠️ 2026-12-14 修订（API 形态失效，决策本身不变）**：`LLMProviderFactory::create("openai")`
+> 这种**字符串重载**在 HydraForge 当前 HEAD **不存在** —— 实际只有
+> `create(const LLMConfig&)` / `create(const LLMConfig&, const CreateOptions&)`
+> （`src/common/llm/llm_provider_factory.h:28,30`），而 `LLMConfig` 是聚合体
+> （`provider` 字段默认 `"openai"`），`const char*` 无法隐式构造 ⇒ 照原文写**编译不过**。
+> **改法**：`LLMConfig cfg; cfg.provider = "openai"; factory.create(cfg)`。
+> **决策结论不变**（仍走 factory + 装饰器链），变的是调用形态。
 
 ### 决策 4: 工具注册 = DECLARE_TOOL + `register_tool_function` 混用
 
@@ -83,6 +112,34 @@ Oracle session `ses_f988ee9adffe86hvD0UBTb3I6h` 用 commit 频率数据证伪"�
 **Bump 流程**: 改 SHA → `cmake -B build_with_hf -DAGENTFORGE_FETCH_HYDRAFORGE=ON` → ctest；失败即回滚上一 SHA
 **Revisit 触发**: AgentForge 连续 2 周 ≥20 commits/周 且 pin bump 每周 >3 次
 
+> **⚠️ 2026-12-14 修订（本决策被**决策 8** 取代）**：dual-repo 结论保留（AgentForge 仍是
+> 独立仓、不做 submodule），但「**FetchContent pinned commit**」这条接入方式被取代 ——
+> 详见决策 8。
+
+### 决策 8: HydraForge 接入 = `find_package(hydraforge)`（2026-12-14 新增）
+
+取代决策 7 的接入方式（dual-repo 形态不变）。
+
+| 选项 | 接受/拒绝 | 理由 |
+|------|:---------:|------|
+| **`find_package(hydraforge REQUIRED)` → `hydraforge::runtime`** | ✅ 接受 | HydraForge 侧 `AGENTICDSL_INSTALL_SDK=ON` 产出可安装 SDK（26+1 归档 + 头 + Config，其内部 `find_dependency(hydraforge_pdk 0.1)`）；下游一行 find_package + 一行 link |
+| FetchContent pinned commit（原决策 7） | ❌ 取代 | pin `f106c97`（2026-09-03）落后上游 **3.5 个月** ⇒ 拿不到 pi 对齐 Phase 0-4 的任何成果；且拉全量 monorepo 只为消费，构建成本与版本漂移都不可控 |
+| 把 HydraForge 实现塞进 hydraforge-pdk | ❌ | oracle 判定 REJECT：需搬 144 个 `.cpp` / 27.6k 行 + 117 内部头 + 5 个第三方依赖，且独立仓 CMakeLists 每次 sync 都被删 ⇒ 等于「HydraForge 第二份构建」；与 ADR-0021 P1/P3/P5 全面冲突 |
+
+**为什么可行（2026-12-14 实测）**：干净 prefix 安装 SDK 后，一个只写
+`find_package(hydraforge REQUIRED)` + `target_link_libraries(app PRIVATE hydraforge::runtime)`
+的 consumer 能编译 + 链接 + 运行；`ChatSession` 的头路径与实现归档都从安装树解析。
+
+**两个必须知道的契约**（SDK Config 携带，不是靠文档口口相传）：
+- **C++23**：HydraForge 公共头以 C++23 编译 ⇒ 本仓 `CMAKE_CXX_STANDARD` 必须是 23。
+- **`CPPHTTPLIB_OPENSSL_SUPPORT`**：cpp-httplib 是 header-only，该宏改变 `Client/SSLClient`
+  的类布局与 inline 体。HydraForge 侧原是**目录级** define（不随导出传递）⇒ 已由 SDK 的
+  `INTERFACE_COMPILE_DEFINITIONS` 强制给下游。下游**不得**自行 `#define` / `#undef` 它。
+
+**Bump 流程**（取代 pin SHA 那套）：升级 SDK 安装前缀 → 重建 → `ctest`。
+**`AGENTFORGE_WITH_HYDRAFORGE=OFF`**：保留「仅 mock、不装 SDK」的骨架模式（那句 11 个
+hermetic 用例仍可跑）。
+
 ---
 
 ## 详细蓝图
@@ -104,6 +161,10 @@ Oracle session `ses_f988ee9adffe86hvD0UBTb3I6h` 用 commit 频率数据证伪"�
 | 2026-07-15 | 审批 = stdin transport | 避免实现 ConfirmationDialog deferred 债 |
 | 2026-07-15 | HydraForge Runtime 接入 = `FetchContent` | 绕过无 install rules 鸡生蛋 |
 | 2026-07-15 | Repo = 新建 `chisuhua/AgentForge` (非 hydraforge-pdk) | Oracle 验证 + HydraForge ADR-0021 §7 字面判读 |
+| **2026-12-14** | **决策 1 修订**：FTXUI 用法改 `add_subdirectory` + 正式 target（「header-only」前提证伪） | FTXUI 6.1.9 实带 `src/`（119 cpp）；实链接失败暴露 |
+| **2026-12-14** | **决策 2 失效**：`DEFINE_AGENT` 在 HydraForge HEAD 已 `[[deprecated]]` ⇒ 改由 `ChatSession`（harness turn loop）提供循环能力 | `agent_macros.h:145-148` / ADR-0089 v1.4 / ADR-0090 |
+| **2026-12-14** | **决策 3 修订**：`create("openai")` 无此重载 ⇒ 改 `create(LLMConfig)` | `llm_provider_factory.h:28,30` |
+| **2026-12-14** | **决策 8 新增**：接入方式 `FetchContent` → `find_package(hydraforge)`；标准提到 C++23 | HydraForge 侧 SDK 包落地（实测 consumer 通过）；原 pin 落后 3.5 个月 |
 
 ---
 
