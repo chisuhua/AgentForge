@@ -2,8 +2,9 @@
 
 > **TUI programming assistant built on HydraForge PDK**
 > **定位**: HydraForge 的**第一个真实下游消费者** —— 验证「HydraForge 的 SDK/PDK 能不能驱动一个真实应用」。
-> **关联**: HydraForge `docs/proposals/implementation/agentforge-mvp-blueprint.md` ·
-> 本仓 `docs/ADR-AF-001-design.md`（架构决策，含 2026-12-14 修订）
+> **关联**: HydraForge `docs/proposals/implementation/agentforge-mvp-blueprint.md`
+> （⚠️ **2026-07-15 的历史蓝图** —— 接入方式 / 范围 / 治理形态已被本仓 ADR-AF-001 取代，见该文件的订正块）·
+> 本仓 `docs/ADR-AF-001-design.md`（架构决策，含 2026-12-14/15 修订）
 
 ## 是什么
 
@@ -48,7 +49,7 @@ ctest --test-dir build/tests --output-on-failure
 | 领域 agent | `src/agents/{coding_assistant,doc_writer}.cpp`（`agentforge::IAgent`，**故意不依赖 PDK**） |
 | agent 抽象 | `include/agentforge/agents/agent_interface.h` |
 | 入口 | `src/main.cpp`（当前是纯文本；TUI 骨架属后续阶段） |
-| 架构决策 | `docs/ADR-AF-001-design.md`（决策 1–8 + 决策日志） |
+| 架构决策 | `docs/ADR-AF-001-design.md`（决策 1–9 + 决策日志） |
 | 真实消费守卫 | `tests/test_hydraforge_consumption.cpp`（`runtime_ready()` + `has_tool("af_probe")`） |
 | 平台决策 | `docs/plans/local-llama-integration.md`（🔍 PLANNING，启动条件 C-1..C-4 **当前全不满足** ⇒ 不启动） |
 

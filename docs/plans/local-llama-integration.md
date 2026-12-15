@@ -36,7 +36,10 @@ OpenAI / Claude / Gemini 等云端 provider (ADR-AF-001 决策 3 演进路径表
 
 ### 跨项目事实
 
-- AgentForge 通过 `FetchContent` 拉 HydraForge pinned commit (2026-09-03 baseline: `f106c97`).
+- AgentForge 通过 **SDK 安装包 + `find_package(hydraforge)`** 消费 HydraForge
+  （⚠️ **2026-12-15 订正**：原文写「通过 `FetchContent` 拉 HydraForge pinned commit
+  (2026-09-03 baseline `f106c97`)」—— 该接入方式已被 ADR-AF-001 **决策 8** 取代；
+  pin SHA 那套机制已不再使用）。
 - HydraForge 不会主动推进本地推理实现 (当前优先级低, 由 C16 Decorator 链 + 云端 provider 覆盖).
 - 本 plan 描述"**如果**未来 AgentForge 需要本地 LLM, 如何承接", 不承诺启动时间.
 

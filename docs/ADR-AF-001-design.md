@@ -2,13 +2,15 @@
 
 > **状态**: 🟡 **DRAFT** (Sprint 24 Day 1 — 骨架固化, 实施中)
 > **创建日期**: 2026-07-15
-> **最近修订**: **2026-12-14** —— 决策 1/3 修订（前提证伪 / API 形态失效）、决策 2 **失效**、
-> 决策 8 新增（接入方式 `FetchContent` → `find_package(hydraforge)`）。修订细节见各决策下的
-> 「⚠️ 2026-12-14 修订」块与文末决策日志。
+> **最近修订**: **2026-12-15** —— 决策 1/3 修订（前提证伪 / API 形态失效）、决策 2 **失效**、
+> 决策 8 新增（接入方式 `FetchContent` → `find_package(hydraforge)`）、决策 9 新增（治理形态）、
+> **附 / 附 2**（Pi 对齐 product 层 4 条 + 「两半」层 4 条的产品半 **当前不立项** + 触发条件）。
+> 修订细节见各决策下的「⚠️ 2026-12-14 修订」块与文末决策日志。
 > **为何仍是 DRAFT**：架构决策已被**可运行的消费路径**验证（真 `ChatSession` + PDK 工具
 > 注册进真实 `IToolRegistry`），但 TUI 与真实 LLM 调用尚未落地 ⇒ 尚不足以按
 > §状态更新规则 升级为 Accepted。
 > **关联设计**: HydraForge `docs/proposals/implementation/agentforge-mvp-blueprint.md`
+> （⚠️ **2026-07-15 的历史蓝图** —— 其接入方式 / 范围 / 治理形态已被本文件取代，见该文件的订正块）
 > **关联 ADR**: HydraForge [ADR-0019 IInteractionBus + TUI Chat MVP](../HydraForge/blob/main/docs/adr/adr-0019-iinteraction-bus-mvp.md) / [ADR-0021 PDK Design](../HydraForge/blob/main/docs/adr/adr-0021-pdk-design.md) / [ADR-0020 Thread Model](../HydraForge/blob/main/docs/adr/adr-0020-thread-model-isolation.md) / [ADR-0031 Execution Policy](../HydraForge/blob/main/docs/adr/adr-0031-execution-policy.md) / [ADR-0043 PDK Tool Naming](../HydraForge/blob/main/docs/adr/adr-0043-pdk-tool-naming-convention.md)
 
 ---
@@ -180,6 +182,30 @@ HydraForge 侧 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §
 **触发条件**：本仓定位由「工程验证」升级为「正式产品」⇒ 届时**合并成一个提案**
 （组件模型 + 键位 + 主题 + 扩展 UI），**不是 3 个**。
 
+### 附 2: Pi 对齐 K 组「两半」层的**产品半** —— **当前不立项**（2026-12-15）
+
+K 组按「是否依赖具体交互形态」分层后，**两半**层的 4 条（#72 / #75 / #76 / #78）
+各有一半落在本仓（呈现 / 交互），另一半落在 HydraForge（引擎 API）：
+
+| # | 条目 | 本仓（产品）半 | HydraForge（引擎）半 |
+|---|---|---|---|
+| **#72** | 斜杠命令面 | 补全 / 搜索 / 呈现 | 命令**注册 / 执行**（`DECLARE_COMMAND` + `ICommandRegistry` 已有） |
+| **#75** | 导出 / 分享 / 复制 | 触发入口 + 产物呈现 | 序列化 / 导出 **API** |
+| **#76** | 用户 `!` bash | `!` 前缀交互 | `BashExecutionMessage` **entry 类型** |
+| **#78** | 设置面 | 设置 **UI** | 配置**模型 / 作用域 / 键语义** |
+
+**裁决（2026-12-15，作者）**：**当前不立项**（与上节 product 3 条同批次、同理由）。
+⇒ HydraForge 侧已同步把**引擎半**写死为「当前不立项」+ 触发条件
+（`.rddf/roadmap/2026-11-27-pi-alignment-roadmap.md` §六「K 组剩余 8 条写死为『当前不立项』」）。
+
+**触发条件（两侧共用同一条 ⇒ 触发时合并成一个跨仓提案）**：
+① 本仓定位由「工程验证」升级为「正式产品」**且**其提出该面的具体需求；**或**
+② 出现**另一个带交互层的 SDK 消费方**并提出需求。
+⇒ 届时**引擎半**在 HydraForge 立提案、**产品半**在本仓立提案，**两侧合起来是一个交互面重写**，
+不是 4 个零散任务。
+⚠️ **理由链（与上节同源）**：引擎半的唯一产品侧承接方就是本仓；本仓不做交互面
+⇒ 引擎半做出来也是「没有消费者的 UI API」⇒ 与 product 3 条同一处置。
+
 ---
 
 ## 详细蓝图
@@ -207,6 +233,7 @@ HydraForge 侧 `docs/architecture/2026-11-30-coding-agent-phase1-as-built.md` §
 | **2026-12-14** | **决策 8 新增**：接入方式 `FetchContent` → `find_package(hydraforge)`；标准提到 C++23 | HydraForge 侧 SDK 包落地（实测 consumer 通过）；原 pin 落后 3.5 个月 |
 | **2026-12-15** | **决策 9 新增**：治理形态 = 轻量单人范式（GitHub Issue 单一审查入口 + 本文件决策日志 + `docs/ADR-AF-XXX-*.md` 编号约定），**不引入** rdd-workflow | 单仓单产品；HydraForge 那套治理的重量是为多模块引擎设计的，照搬 ~90% 空转 |
 | **2026-12-15** | Pi 对齐 **product 层 4 条**（#79/#80/#81 + #52 UI 面）**当前不立项**；触发条件 = 本仓定位升级为「正式产品」 | 三条都依赖组件模型级改造 ⇒ 交互面重写量级；工程验证定位已被真消费守卫覆盖 |
+| **2026-12-15** | Pi 对齐 K 组「两半」层 4 条（#72/#75/#76/#78）的**产品半** **当前不立项**；触发条件与上条同源（另有「出现另一个带交互层的 SDK 消费方」分支）；HydraForge 侧引擎半已同步写死 | 引擎半的唯一产品侧承接方就是本仓；本仓不做交互面 ⇒ 引擎半亦无消费者（与 product 3 条同一处置） |
 
 ---
 

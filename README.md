@@ -21,8 +21,8 @@ AgentForge 是 HydraForge 的下游项目 — 基于 HydraForge Plugin Developme
            │ consumes
            ▼
 ┌──────────────────────────────────────────────────┐
-│  HydraForge Runtime + PDK (vendored via           │
-│  FetchContent + find_package(hydraforge_pdk))    │
+│  HydraForge SDK + PDK (install prefix +          │
+│  find_package(hydraforge) → hydraforge::runtime) │
 └──────────────────────────────────────────────────┘
 ```
 
