@@ -85,6 +85,11 @@ add_executable(agentforge src/main.cpp)
 
 target_link_libraries(agentforge PRIVATE agentforge_core)
 
+# 安装到 <prefix>/bin：HydraForge SDK 的 PluginLoader 由可执行文件位置推导
+# `<exe_dir>/../lib/pdk` ⇒ 安装态**默认发现** SDK 插件（无需 HYDRAFORGE_PLUGIN_PATH）。
+# 开发态从 build/ 直接跑时，用 SDK Config 导出的 `hydraforge_SDK_PLUGIN_ROOT`（CMake 变量）。
+install(TARGETS agentforge RUNTIME DESTINATION bin)
+
 # 版本号注入（main.cpp 的启动横幅用）
 target_compile_definitions(agentforge PRIVATE AGENTFORGE_VERSION="${PROJECT_VERSION}")
 
