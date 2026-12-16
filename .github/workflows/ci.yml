@@ -1,0 +1,124 @@
+name: CI
+
+# AgentForge CI —— 轻量单人范式（ADR-AF-001 决策 9：**不引入** HydraForge 的 rdd-workflow /
+# openspec / .rddf 守卫链）⇒ 这里只做 GitHub Actions 级别的「能编译 + 测试绿」，
+# 不复制 HydraForge 那 9 条治理脚本。
+#
+# 两个 job：
+#   1) skeleton   —— 不装 SDK 的 hermetic 通路（快；每个 PR 都跑）
+#   2) sdk-consume —— **真消费**：从 HydraForge 主仓 + hydraforge-pdk 构建并安装 SDK/PDK，
+#      再用 find_package(hydraforge) 构建本仓 ⇒ 这条就是「三仓对齐」的 CI 形态：
+#      上游发布面一变，下游这里立刻红。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  skeleton:
+    name: Build & Test (skeleton / mock)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential g++-14
+
+      - name: Configure (no SDK)
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=g++-14 \
+            -DAGENTFORGE_WITH_HYDRAFORGE=OFF \
+            -DAGENTFORGE_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build -j2
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  sdk-consume:
+    name: Build & Test (real SDK consumption)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PREFIX: ${{ github.workspace }}/prefix
+    steps:
+      - name: Checkout (this repo)
+        uses: actions/checkout@v4
+
+      - name: Checkout HydraForge (SDK source)
+        uses: actions/checkout@v4
+        with:
+          repository: chisuhua/HydraForge
+          path: hf
+          submodules: recursive   # yaml-cpp / nlohmann_json / inja
+
+      - name: Checkout hydraforge-pdk (PDK package)
+        uses: actions/checkout@v4
+        with:
+          repository: chisuhua/hydraforge-pdk
+          path: pdk
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential g++-14 python3 libyaml-cpp-dev
+
+      - name: Clone async dependencies (not in the SDK tree by default)
+        run: |
+          if [ ! -d "hf/external/async_simple" ]; then
+            git clone --depth 1 https://github.com/alibaba/async_simple.git hf/external/async_simple
+          fi
+          if [ ! -d "hf/external/taskflow" ]; then
+            git clone --depth 1 https://github.com/taskflow/taskflow.git hf/external/taskflow
+          fi
+
+      - name: Build & install HydraForge SDK
+        run: |
+          cmake -S hf -B hf/build/sdk \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=g++-14 \
+            -DAGENTICDSL_INSTALL_SDK=ON \
+            -DCMAKE_INSTALL_PREFIX="$PREFIX"
+          cmake --build hf/build/sdk -j2
+          cmake --install hf/build/sdk
+
+      - name: Build & install hydraforge-pdk
+        run: |
+          cmake -S pdk -B pdk/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=g++-14 \
+            -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+            -DHYDRAFORGE_PDK_BUILD_TESTS=OFF
+          cmake --build pdk/build -j2
+          cmake --install pdk/build
+
+      - name: Build & test AgentForge against the SDK
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER=g++-14 \
+            -DCMAKE_PREFIX_PATH="$PREFIX" \
+            -DAGENTFORGE_BUILD_TESTS=ON
+          cmake --build build -j2
+          ctest --test-dir build --output-on-failure
+
+      - name: Smoke (installed binary, 插件默认发现路径)
+        # 安装到 <prefix>/bin ⇒ PluginLoader 由可执行文件位置推导 <prefix>/lib/pdk
+        # （ADR-AF-001 决策日志 2026-12-16 约定）。
+        run: |
+          cmake --install build --prefix "$PREFIX"
+          "$PREFIX/bin/agentforge"

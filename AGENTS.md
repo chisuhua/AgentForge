@@ -44,6 +44,9 @@ ctest --test-dir build/tests --output-on-failure
   **安装态**（`cmake --install` → `<prefix>/bin/agentforge`）由 `PluginLoader` 按可执行文件位置
   自动发现（默认，无需 `HYDRAFORGE_PLUGIN_PATH`）；**开发态**从 `build/` 直接跑时用 SDK
   Config 导出的 CMake 变量 `hydraforge_SDK_PLUGIN_ROOT`（亦可经 `HYDRAFORGE_PLUGIN_PATH` 传给 loader）
+- **CI**（2026-12-16）：`.github/workflows/ci.yml` 两个 job —— `skeleton`（不装 SDK，hermetic）
+  与 `sdk-consume`（从 HydraForge + hydraforge-pdk 主仓构建安装 SDK ⇒ 真消费路径）。
+  轻量单人范式（决策 9）⇒ CI **不引入** rdd-workflow / openspec / .rddf 守卫链。
 - **SDK 217c8111 新增可用面**（2026-12-16）：`harness.token.delta` 总线事件（token 级流式增量）·
   `ITurnProvider::generate_stream`（`TurnProviderAdapter` opt-in streaming，仅无 tools 请求）·
   SDK prefix 插件默认发现 · `model_router` 插件进 SDK 发布面

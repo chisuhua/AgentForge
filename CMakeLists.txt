@@ -141,7 +141,3 @@ if(AGENTFORGE_BUILD_TESTS)
     add_test(NAME agentforge_tests COMMAND agentforge_tests)
 endif()
 
-# ---------------------------------------------------------------------------
-# Install（Sprint 25+，暂未启用）
-# ---------------------------------------------------------------------------
-# install(TARGETS agentforge RUNTIME DESTINATION bin)
